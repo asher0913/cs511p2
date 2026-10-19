@@ -7,10 +7,10 @@ Streams docs/ and impacts/ out of HDFS with `hdfs dfs -cat` and writes a fresh
 SQLite file, so memory use stays flat however large the index is:
 
     docs      (id INTEGER PRIMARY KEY, rank REAL, title TEXT)
-    postings  (term TEXT UNIQUE, df INTEGER, ids BLOB, scores BLOB)
+    postings  (term TEXT UNIQUE, df INTEGER, ids BLOB, scores BLOB, tfs BLOB)
     meta      (key TEXT PRIMARY KEY, value TEXT)
 
-ids and scores are the packed int64 / float64 arrays of indexer.py, stored
+ids, scores and tfs are the packed arrays of indexer.py, stored
 as-is: a posting list is one row, read with one index lookup. The file is built
 under a temporary name and renamed into place, so a reader never sees a
 half-written database.
@@ -33,7 +33,7 @@ PRAGMA cache_size = -131072;
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE docs (id INTEGER PRIMARY KEY, rank REAL NOT NULL, title TEXT NOT NULL);
 CREATE TABLE postings (term TEXT NOT NULL, df INTEGER NOT NULL,
-                       ids BLOB NOT NULL, scores BLOB NOT NULL);
+                       ids BLOB NOT NULL, scores BLOB NOT NULL, tfs BLOB NOT NULL);
 """
 
 
@@ -60,8 +60,9 @@ def doc_rows(index_uri):
 
 def posting_rows(index_uri):
     for line in hdfs_lines(index_uri + "/impacts"):
-        term, df, ids, scores = line.split("\t")
-        yield term, int(df), base64.b64decode(ids), base64.b64decode(scores)
+        term, df, ids, scores, tfs = line.split("\t")
+        yield (term, int(df), base64.b64decode(ids), base64.b64decode(scores),
+               base64.b64decode(tfs))
 
 
 def main(argv):
@@ -79,7 +80,7 @@ def main(argv):
 
     with connection:   # one transaction for the whole load
         connection.executemany("INSERT INTO docs VALUES (?, ?, ?)", doc_rows(index_uri))
-        connection.executemany("INSERT INTO postings VALUES (?, ?, ?, ?)",
+        connection.executemany("INSERT INTO postings VALUES (?, ?, ?, ?, ?)",
                                posting_rows(index_uri))
     # Building the index after the rows are in sorts the terms once, which is
     # much faster than keeping a B-tree ordered through a million inserts.

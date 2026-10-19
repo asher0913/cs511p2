@@ -26,12 +26,14 @@ given. Use any database you like (see serve.sh).
 import argparse
 import heapq
 import json
+import math
 import queue
 import re
 import sqlite3
 import sys
 from array import array
 from contextlib import contextmanager
+from fractions import Fraction
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -64,15 +66,14 @@ class SearchIndex:
     """Answers queries from the database that serve.sh loaded.
 
     The SQLite file holds one row per term with the term's postings packed into
-    two arrays, sorted by descending score: each posting already carries
-    rank(article) * tf * ln(N / df), the article's share of the search score for
-    that term. A query therefore needs one index lookup per term, and
+    three arrays: ids, precomputed single-term scores, and original TFs.
+    A query therefore needs one index lookup per term, and
 
     * one term: the top 10 are the first 10 postings, read without decoding the
       rest of the list;
-    * several terms: the article set is the intersection of the lists, found by
-      walking from the shortest list, and an article's score is the sum of its
-      shares, i.e. rank * sum of weights.
+    * several terms: intersect from the shortest list, sum TF*IDF, then apply
+      the article rank. Exact comparisons of the few leading candidates keep
+      floating-point addition from perturbing mathematical ties.
     """
 
     def __init__(self, database):
@@ -93,6 +94,8 @@ class SearchIndex:
         connection = self._connect()
         self.num_articles = int(connection.execute(
             "SELECT value FROM meta WHERE key = 'articles'").fetchone()[0])
+        # Small read-only rank map, shared safely by all request threads.
+        self.ranks = dict(connection.execute("SELECT id, rank FROM docs"))
         self.pool.put(connection)
 
     def _connect(self):
@@ -123,33 +126,67 @@ class SearchIndex:
         """
         if not terms:
             return []
-        terms = sorted(terms)
+        terms = sorted(set(terms))
         with self.connection() as connection:
-            rows = connection.execute(
-                "SELECT df, ids, scores FROM postings WHERE term IN (%s)"
-                % ",".join("?" * len(terms)), terms).fetchall()
-            if len(rows) < len(terms):          # some term occurs nowhere
-                return []
-
-            if len(rows) == 1:
-                # Postings are stored best first, ties by id: read only the top.
-                _, ids, scores = rows[0]
+            if len(terms) == 1:
+                # SUBSTR returns only ten entries, rather than copying the
+                # complete BLOB into Python before slicing it there.
+                row = connection.execute(
+                    "SELECT substr(ids, 1, ?), substr(scores, 1, ?) "
+                    "FROM postings WHERE term = ?",
+                    (8 * TOP_K, 8 * TOP_K, terms[0])).fetchone()
+                if row is None:
+                    return []
+                ids, scores = row
                 top = list(zip(unpack(scores, "d", TOP_K), unpack(ids, "q", TOP_K)))
             else:
+                rows = connection.execute(
+                    "SELECT df, ids, tfs FROM postings WHERE term IN (%s)"
+                    % ",".join("?" * len(terms)), terms).fetchall()
+                if len(rows) < len(terms):
+                    return []
                 # Walk from the shortest list, so every step can only shrink
-                # the candidate set; each list adds its share to the survivors.
+                # the candidate set. Retain integer TFs instead of rounded
+                # pre-multiplied scores, and apply PR after the weight sum.
                 rows.sort(key=lambda row: row[0])
-                _, ids, scores = rows[0]
-                found = dict(zip(unpack(ids, "q"), unpack(scores, "d")))
-                for _, ids, scores in rows[1:]:
+                df, ids, tfs = rows[0]
+                idfs = [math.log(self.num_articles / df)]
+                found = {article_id: [tf] for article_id, tf
+                         in zip(unpack(ids, "q"), unpack(tfs, "q"))}
+                for df, ids, tfs in rows[1:]:
+                    idfs.append(math.log(self.num_articles / df))
                     previous = found.get
-                    found = {article_id: share + previous(article_id)
-                             for article_id, share in zip(unpack(ids, "q"), unpack(scores, "d"))
+                    found = {article_id: previous(article_id) + [tf]
+                             for article_id, tf in zip(unpack(ids, "q"), unpack(tfs, "q"))
                              if article_id in found}
                     if not found:
                         return []
-                best = heapq.nsmallest(TOP_K, found.items(), key=lambda kv: (-kv[1], kv[0]))
-                top = [(score, article_id) for article_id, score in best]
+                scores = {article_id: self.ranks[article_id] * math.fsum(
+                    tf * idf for tf, idf in zip(tfs, idfs))
+                    for article_id, tfs in found.items()}
+                cutoff = heapq.nlargest(TOP_K, scores.values())[-1]
+                if cutoff == 0:
+                    # A zero score is exact: avoid fraction work for a large
+                    # all-zero tie (e.g. every query term occurs in every doc).
+                    candidates = scores
+                else:
+                    # This envelope only selects candidates for exact
+                    # comparison; it never rounds or merges distinct scores.
+                    margin = math.ulp(cutoff) * (8 * len(idfs) + 8)
+                    candidates = [a for a, score in scores.items()
+                                  if score >= cutoff - margin]
+                exact_idfs = [Fraction.from_float(idf) for idf in idfs]
+                def exact_score(article_id):
+                    return Fraction.from_float(self.ranks[article_id]) * sum(
+                        (tf * idf for tf, idf in zip(found[article_id], exact_idfs)),
+                        Fraction(0))
+                if not any(idfs):
+                    best = sorted(candidates)[:TOP_K]
+                    top = [(0.0, a) for a in best]
+                else:
+                    best = heapq.nsmallest(TOP_K, candidates,
+                                           key=lambda a: (-exact_score(a), a))
+                    top = [(float(exact_score(a)), a) for a in best]
 
             titles = dict(connection.execute(
                 "SELECT id, title FROM docs WHERE id IN (%s)" % ",".join("?" * len(top)),

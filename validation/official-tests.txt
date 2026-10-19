@@ -1,0 +1,43 @@
+Testing cluster Q1 ... PASS
+Testing cluster Q2 ... PASS
+Testing cluster Q3 ... PASS
+-----------------------------------
+Result: 10/10 points
+
+Downloading the wiki-full release into resources/wiki-full/ ... PASS
+Checking the wiki-full release ... PASS
+Uploading        1 chunks to hdfs://main:9000/wiki/full/input ... PASS
+Running PageRank (full) ... PASS
+  finished in 295s
+Testing graph records ... PASS
+Testing graph statistics ... PASS
+Testing rank values ... PASS
+Testing rank order and normalization ... PASS
+Testing convergence ... PASS
+-----------------------------------
+Result: 30/30 points
+
+Building the index and starting the API (full) ... PASS
+  ready in 124s
+Querying the API ... PASS
+  15/15 queries correct: 15/15 points
+Testing latency (p95 <= 200 ms) ... PASS
+  LATENCY: median 1.4 ms, p95 4.1 ms, max 10.3 ms
+-----------------------------------
+Result: 20/20 points
+
+Validating attack.jsonl (at most 10 pages, ids 2000000000..2000000009) ... PASS
+Running PageRank with your pages added ... PASS
+Target 155765: position 16325 (without your pages: 30973; full points at <= 16488)
+Testing the target's new position ... PASS
+-----------------------------------
+Result: 10/10 points
+
+-----------------------------------
+Part 0  Cluster               10/10
+Part 1  PageRank              30/30
+Part 2  Search API            20/20
+Part 4  Search engineering    10/10
+-----------------------------------
+Total Test Points: 70/70
+(The report is worth another 30 points, graded by hand; project total: 100.)

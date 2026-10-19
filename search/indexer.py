@@ -9,18 +9,18 @@
 <index_uri>     output directory, with two parts:
 
     docs/       id<TAB>rank<TAB>title                  one line per valid article
-    impacts/    term<TAB>df<TAB>ids<TAB>scores         one line per term
+    impacts/    term<TAB>df<TAB>ids<TAB>scores<TAB>tfs one line per term
 
-where ids and scores are base64-encoded little-endian arrays (int64 and
-float64) holding the term's postings in descending order of score, ties by
+where ids, scores and tfs are base64-encoded little-endian arrays (int64,
+float64 and int64) holding the term's postings in descending order of score, ties by
 ascending id. A posting's score is its share of the search score,
 
     rank(id) * tf(term, id) * ln(N / df(term)),
 
 with tf the number of times the term occurs in the article's text, df the
 number of articles whose text contains it, and N the number of valid articles.
-The search score of an article for a query is the sum of these shares over the
-query terms, i.e. its rank times the sum of the term weights (see server.py).
+Raw TFs are retained so multi-term queries can sum the original weights
+before multiplying by PageRank, with exact comparisons at score ties.
 
 This replaces the suggested postings/ text layout (term<TAB>id:weight,...),
 as Part 2 allows: folding the rank into each posting and sorting by it makes
@@ -34,6 +34,7 @@ import re
 import sys
 from array import array
 from collections import Counter
+from fractions import Fraction
 
 from pyspark.sql import SparkSession
 
@@ -77,15 +78,21 @@ def parse_rank(line):
     return (int(article_id), float(rank))
 
 
+def build_counts(articles):
+    """Keep integer term frequencies for reproducible multi-term scoring."""
+    def term_counts(article):
+        article_id, _, text = article
+        return [(term, (article_id, tf)) for term, tf in Counter(tokenize(text)).items()]
+
+    partitions = max(4 * articles.context.defaultParallelism, 24)
+    return articles.flatMap(term_counts).groupByKey(partitions).mapValues(list)
+
+
 def build_postings(articles, num_articles):
     """Return an RDD of (term, [(article_id, weight), ...]) from (id, title, text).
 
     weight = tf * ln(num_articles / df), as described in the module docstring.
     """
-    def term_counts(article):
-        article_id, _, text = article
-        return [(term, (article_id, tf)) for term, tf in Counter(tokenize(text)).items()]
-
     def weigh(group):
         postings = list(group)
         idf = math.log(num_articles / len(postings))   # df = articles in the group
@@ -93,8 +100,7 @@ def build_postings(articles, num_articles):
 
     # Grouping 22 million postings by term is the job's one large shuffle;
     # several reduce partitions per core keep each Python worker's share small.
-    partitions = max(4 * articles.context.defaultParallelism, 24)
-    return articles.flatMap(term_counts).groupByKey(partitions).mapValues(weigh)
+    return build_counts(articles).mapValues(weigh)
 
 
 def build_docs(articles, ranks):
@@ -113,14 +119,21 @@ def to_base64(values):
     return base64.b64encode(values.tobytes()).decode("ascii")
 
 
-def impact_record(term, postings, rank_of):
-    """One impacts/ line: the term's postings scored by rank and sorted best first."""
-    scored = sorted(((rank_of.get(article_id, 0.0) * weight, article_id)
-                     for article_id, weight in postings),
-                    key=lambda pair: (-pair[0], pair[1]))
-    ids = array("q", [article_id for _, article_id in scored])
-    scores = array("d", [score for score, _ in scored])
-    return "%s\t%d\t%s\t%s" % (term, len(scored), to_base64(ids), to_base64(scores))
+def impact_record(term, counts, rank_of, num_articles):
+    """Pack impacts plus raw TFs; compare single-term ties without rounding."""
+    counts = list(counts)
+    idf = math.log(num_articles / len(counts))
+    # IDF is constant within a term. Exact binary-rational PR*tf comparisons
+    # keep genuinely different scores distinct, and break exact ties by id.
+    ordered = sorted(counts, key=lambda pair: (
+        -Fraction.from_float(rank_of.get(pair[0], 0.0)) * pair[1]
+        if idf else Fraction(0), pair[0]))
+    ids = array("q", [article_id for article_id, _ in ordered])
+    scores = array("d", [rank_of.get(article_id, 0.0) * (tf * idf)
+                         for article_id, tf in ordered])
+    tfs = array("q", [tf for _, tf in ordered])
+    return "%s\t%d\t%s\t%s\t%s" % (
+        term, len(ordered), to_base64(ids), to_base64(scores), to_base64(tfs))
 
 
 # --- Given code -----------------------------------------------------------------
@@ -154,8 +167,8 @@ def main(argv):
         # scores each posting where it is grouped, instead of shuffling 22
         # million postings a second time to join them with the ranks.
         rank_of = sc.broadcast(dict(docs.mapValues(lambda v: v[0]).collect()))
-        build_postings(articles, num_articles) \
-            .map(lambda kv: impact_record(kv[0], kv[1], rank_of.value)) \
+        build_counts(articles) \
+            .map(lambda kv: impact_record(kv[0], kv[1], rank_of.value, num_articles)) \
             .saveAsTextFile(index_uri + "/impacts")
         print("INDEXED ARTICLES: %d" % num_articles)
     finally:

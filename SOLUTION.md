@@ -1,124 +1,121 @@
 # Solution notes
 
-CS 511 FA 2026, Project 2. This file documents the completed implementation;
-`README.md` is the unmodified course template.
+CS 511 Fall 2026, Project 2. The official Makefile, README, scripts, resources,
+and protected blocks are retained. The report is in `report/`; reproducible
+verification results are recorded in `validation/`.
 
-`make test` scores **70/70** from a clean `make start`, on a Docker VM with 6
-CPUs and 8 GB of memory (the handout's minimum):
+## Cluster
 
-| Part | Test | Score |
-| ---- | ---- | ----- |
-| 0 | cluster: 3 DataNodes, 3 executors, checkpoint directory | 10/10 |
-| 1 | graph records and statistics, rank values, order, convergence | 30/30 |
-| 2 | 15/15 queries, p95 latency 2.2 ms | 20/20 |
-| 4 | target 155765 moved from position 30,973 to 16,325 | 10/10 |
+Three containers run Hadoop 3.3.6 and Spark 3.4.1:
 
-## Files
-
-| file | part | role |
-| ---- | ---- | ---- |
-| `cs511p2-common.Dockerfile` | 0 | Hadoop 3.3.6 and Spark 3.4.1 under `/opt`, from Project 1 |
-| `cs511p2-configure.sh` | 0 | new: the one configuration shared by all three nodes |
-| `cs511p2-main.Dockerfile` | 0, 2 | adds the `sqlite3` shell; the search database lives on main only |
-| `setup-main.sh`, `setup-worker.sh` | 0 | write the configuration; main also creates `/data` for the database |
-| `start-main.sh` | 0 | NameNode, DataNode, `/spark/checkpoints`, Spark master and worker |
-| `start-worker.sh` | 0 | DataNode and Spark worker |
-| `pagerank.py` | 1 | graph cleaning and PageRank with RDD operations |
-| `search/indexer.py` | 2 | Spark job: per-term posting lists, scored and sorted |
-| `search/load.py` | 2 | new: streams the index from HDFS into SQLite |
-| `search/server.py` | 2 | `SearchIndex`: answers queries from SQLite |
-| `search/serve.sh` | 2 | rebuild, load, restart the server; times build and load separately |
-| `attack.jsonl` | 4 | ten pages, each linking only to the target |
-| `analysis/attack_analysis.py` | 4 | new, host-side: reproduces the Part 4 numbers with numpy/scipy |
-| `analysis/layout_benchmark.py` | 2 | new, runs on main: compares the chosen layout with a row-per-posting one |
-
-`scripts/`, `resources/`, `Makefile`, `README.md` and every `DO NOT MODIFY`
-block are unchanged.
-
-## Part 0: the cluster
-
-The Project 1 cluster carries over: each node starts its own daemons, all three
-share one configuration, and the downloads live in the common image so editing
-a script never re-downloads Hadoop or Spark. Three things changed.
-
-- **Two cores per worker.** Project 1 ran one core per worker because its Pi
-  benchmark drew points from a single `java.util.Random` shared by concurrent
-  task threads, which biased the estimate. Project 2 does no random sampling,
-  so the second core simply halves the time of each PageRank iteration.
-- **A memory budget for 8 GB.** Each node runs a 1 GB executor, main a 1 GB
-  driver, and every HDFS and Spark daemon is capped at 512 MB. Without the cap a
-  daemon may grow to a quarter of the machine's memory.
-- **`/spark/checkpoints`** is created by `start-main.sh` once the NameNode has
-  left safe mode, retried until it succeeds.
-
-## Part 1: PageRank
-
-`build_graph` keeps valid articles and drops self-links, duplicates and broken
-links with one join against the set of valid ids; a `cogroup` then attaches the
-surviving targets to every article, so dangling pages keep their place.
-
-Each iteration has exactly one shuffle. `links` and `ranks` share a
-partitioner, so joining them is narrow; only `reduceByKey`, which sums the
-contributions by target, moves data between nodes. The leftover rank
-`1 - sum(received)` covers both the teleport share and the rank of dangling
-pages, and also absorbs floating-point drift so the ranks keep summing to 1.
-New ranks are persisted and, every tenth iteration, checkpointed before the
-first action computes them; the previous ranks are then released.
-
-The full dataset converges in 51 iterations, about 3 minutes. Every delta
-matches an independent numpy implementation to the printed precision.
-
-## Part 2: the search API
-
-**SQLite, one row per term, postings packed and pre-scored.** The indexer
-multiplies each posting's weight `tf * ln(N / df)` by the article's PageRank
-(broadcast to the executors rather than joined against 22 million postings)
-and sorts each term's postings by that score. A posting list is stored as two
-packed arrays, int64 ids and float64 scores, in one SQLite row.
-
-- A one-term query reads only the first 10 postings of one row.
-- A multi-term query starts from the shortest list and intersects, summing the
-  per-term scores, which equals rank times the sum of the weights.
-- The server opens the file read-only and immutable (no locking), memory-maps
-  it so connections share the operating system's page cache, and reuses
-  connections from a pool because the HTTP server starts a thread per request.
-
-Measured on the full dataset, with `analysis/layout_benchmark.py` for the
-comparison. Latencies are in-process medians of 20 warm runs per query.
-
-| | packed (chosen) | one row per posting |
+| Container | HDFS | Spark |
 | --- | --- | --- |
-| index build (Spark) | 34.5 s | same index |
-| database load | 4.7 s | 20.2 s |
-| database file | 429 MB | 617 MB |
-| query median / p95 / max | 0.03 / 1.18 / 2.18 ms | 2.30 / 8.81 / 12.30 ms |
+| main | NameNode and DataNode | Master and Worker |
+| worker1 | DataNode | Worker |
+| worker2 | DataNode | Worker |
 
-Both layouts return identical results for all 15 graded queries. Through HTTP,
-the graded run measured a median of 0.9 ms and a p95 of 2.2 ms.
+The endpoints are `hdfs://main:9000` and `spark://main:7077`.
+Each worker advertises two cores and 2 GiB; executors request 1 GiB.
+HDFS and Spark daemons have 512 MiB heap caps so the cluster fits the
+assignment's 8 GiB Docker memory requirement.
 
-## Part 4: search engineering
+The common image caches the Hadoop and Spark distributions.
+`download-release.sh` tries a mirror and the Apache archive, and accepts an
+archive only if its SHA-512 equals the fixed digest published by Apache.
+The setup scripts write the shared configuration.
+Startup waits for writable HDFS, creates `/spark/checkpoints`, waits for the
+Spark master, and exits with an error when a readiness deadline is exceeded.
 
-Every added page links only to the target. A page that nobody links to holds
-only its teleport share, about `(1 - c) / N`, and passes `c` of it on, so each
-page adds `c (1 - c) / N` to the target's rank: 4.58e-7, against a baseline of
-3.85e-6. Ten pages more than double the target's rank. Any wiring that routes
-rank through other spam pages first loses another 15% at every hop.
+## Distributed PageRank
 
-| ten pages wired as | target position |
-| --- | --- |
-| star: each page links only to the target | **16,325** |
-| ring: page i links to page i+1 and the target | 17,339 (measured with `make test-attack`) |
-| hub: nine pages feed one page that links to the target | 17,378 |
-| chain: page 0 to page 9, then the target | 20,912 |
-| clique: every page links to all others and the target | 22,414 |
-| no links | 30,973 |
+The graph keeps every valid integer article ID, removes duplicate, self,
+noninteger and broken links, and preserves dangling nodes.
+The graph and ranks remain in Spark RDDs throughout the PageRank computation;
+there is no driver-side graph/rank collection or PageRank library.
 
-The ring was measured with `make test-attack`; the other rows come from
-`analysis/attack_analysis.py`, whose PageRank matches the reference ranks to a
-relative 5e-13 and reproduces the reference positions.
+Each iteration distributes 85% of a non-dangling page's rank over its links.
+The remaining mass, including all dangling rank, is spread uniformly.
+Ranks retain their partitioner and are persisted. Old cached ranks are
+released, and checkpoints are marked before materialization every ten
+iterations. The stopping rule is L1 delta <= 1e-8 or 100 iterations.
 
-Run the analysis on the host after `make data`:
+## Search database
+
+SQLite stores document metadata plus one row per term:
+
+- `docs(id, rank, title)`
+- `postings(term, df, ids, scores, tfs)`
+- `meta(key, value)`
+
+The posting arrays are little-endian int64 IDs, float64 single-term scores
+and int64 term frequencies. The Spark indexer groups term counts and broadcasts
+the small document-rank map for index construction. This is separate from
+the distributed PageRank computation.
+
+Single-term lists are ordered by exact rank times TF, then ID; the common IDF
+does not change their order. A query retrieves only the leading ten IDs and
+scores using SQLite `substr`. This limits data returned to Python, although
+SQLite may still access underlying database pages.
+
+Multi-term queries intersect posting lists from the shortest, retain integer
+TFs, sum TF * ln(N/df), and then apply the article rank. Approximate scores
+select a small envelope around the top-ten cutoff; exact rational comparisons
+of stored binary ranks/IDFs decide the final ordering. No score quantization
+or epsilon-based merging of distinct results is used.
+
+The server opens the database read-only and immutable, shares a read-only rank
+map, and leases SQLite connections from a thread-safe pool. The loader builds
+a temporary file and atomically replaces the previous database. `serve.sh`
+rebuilds from its supplied URIs, replaces the previous server, waits for
+`/health`, and measures Spark build and database load separately.
+
+## Link-spam experiment
+
+The ten submitted pages link only to Champaign, Illinois (155765).
+They use distinct IDs in 2000000000..2000000009 and never contain the query
+word "champaign". The target's PageRank position changes from 30,973 to 16,325,
+inside the full-credit threshold of 16,488.
+
+`analysis/attack_analysis.py` independently evaluates stars, rings, hubs,
+chains, cliques and dangling added pages with a sparse-matrix implementation.
+It checks itself against all reference ranks before reporting experiments.
+The ring yields position 17,339; twelve star pages are needed for the target
+to enter the top ten keyword results. Only ten pages are submitted.
+
+## Reproduction
+
+Run from a host Bash terminal with the assignment's dependencies installed.
+On macOS put GNU sed first on PATH.
 
 ```bash
+make start
+make test
+python3 -m unittest discover -s tests -v
+```
+
+The official full-data tests cover cluster startup, graph/rank correctness,
+convergence, fifteen HTTP queries, p95 latency, and the attack position.
+Additional regressions cover the nine-document mathematical tie, genuinely
+distinct adjacent floating-point scores, zero IDF, empty/missing/repeated
+terms, an independent scoring oracle and concurrent requests.
+
+For report measurements and query captures:
+
+```bash
+make serve RANKS=hdfs://main:9000/wiki/full/test-pagerank/ranks
+python3 analysis/capture_queries.py out/report-baseline.json
 python3 analysis/attack_analysis.py
 ```
+
+The report distinguishes the HTTP grader latency from the distribution of
+per-query medians measured by `analysis/layout_benchmark.py`.
+
+Build and verify the Canvas archive after compiling the report:
+
+```bash
+python3 tools/package_submission.py ../cs511p2_submission.zip
+```
+
+It contains one report PDF and the `cs511p2/` source directory, excluding
+Git metadata, outputs, caches, downloaded full datasets and the duplicate
+repository report folder. One group member submits the ZIP on Canvas.

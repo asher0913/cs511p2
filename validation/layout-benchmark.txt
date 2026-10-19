@@ -1,0 +1,25 @@
+building the rows layout from hdfs://main:9000/search/index ...
+
+                             packed         rows
+load time (s)             see serve         26.3
+file size (MB)                615.1        617.3
+
+median latency of 20 warm runs (ms):
+query                 matches     packed       rows  same top 10
+university              19790       0.02       5.29  yes
+computer science         1082       1.21       3.71  yes
+river france             1411       2.43      10.60  yes
+search engine             295       0.45       1.33  yes
+stanford                  952       0.01       0.24  yes
+champaign                 114       0.01       0.04  yes
+illinois                 3766       0.01       0.96  yes
+music                   13542       0.02       3.46  yes
+city                    38486       0.03       9.05  yes
+world war                8458       8.94      15.59  yes
+olympic games            1351       1.24       3.81  yes
+barack obama              633       0.46       0.45  yes
+data network              469       0.70       2.71  yes
+the of                      0       0.00       0.00  yes
+qwxzv                       0       0.00       0.00  yes
+packed  median 0.03 ms, p95 2.43 ms, max 8.94 ms
+rows    median 2.71 ms, p95 10.60 ms, max 15.59 ms

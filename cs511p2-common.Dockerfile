@@ -57,9 +57,10 @@ ENV PATH=${HADOOP_HOME}/bin:${HADOOP_HOME}/sbin:${SPARK_HOME}/bin:${SPARK_HOME}/
 # Hadoop 3.3.6. The architecture-independent tarball is used on purpose: it runs
 # on both x86_64 and arm64 hosts, falling back to the pure-Java implementations
 # of the native codecs.
-RUN curl -fsSL --retry 5 --retry-delay 5 \
-        -o /tmp/hadoop.tar.gz \
-        "https://archive.apache.org/dist/hadoop/common/hadoop-${HADOOP_VERSION}/hadoop-${HADOOP_VERSION}.tar.gz" && \
+COPY download-release.sh /download-release.sh
+RUN bash /download-release.sh "hadoop-${HADOOP_VERSION}.tar.gz" /tmp/hadoop.tar.gz \
+        de3eaca2e0517e4b569a88b63c89fae19cb8ac6c01ff990f1ff8f0cc0f3128c8e8a23db01577ca562a0e0bb1b4a3889f8c74384e609cd55e537aada3dcaa9f8a \
+        "hadoop/common/hadoop-${HADOOP_VERSION}" && \
     mkdir -p "${HADOOP_HOME}" && \
     tar -xzf /tmp/hadoop.tar.gz -C "${HADOOP_HOME}" --strip-components=1 && \
     rm -f /tmp/hadoop.tar.gz && \
@@ -67,9 +68,9 @@ RUN curl -fsSL --retry 5 --retry-delay 5 \
 
 # Spark 3.4.1, prebuilt against Hadoop 3. Its bundled Hadoop client jars talk to
 # the 3.3.6 NameNode above, so SPARK_DIST_CLASSPATH must stay unset.
-RUN curl -fsSL --retry 5 --retry-delay 5 \
-        -o /tmp/spark.tgz \
-        "https://archive.apache.org/dist/spark/spark-${SPARK_VERSION}/spark-${SPARK_VERSION}-bin-hadoop3.tgz" && \
+RUN bash /download-release.sh "spark-${SPARK_VERSION}-bin-hadoop3.tgz" /tmp/spark.tgz \
+        5a21295b4c3d1d3f8fc85375c711c7c23e3eeb3ec9ea91778f149d8d321e3905e2f44cf19c69a28df693cffd536f7316706c78932e7e148d224424150f18b2c5 \
+        "spark/spark-${SPARK_VERSION}" && \
     mkdir -p "${SPARK_HOME}" && \
     tar -xzf /tmp/spark.tgz -C "${SPARK_HOME}" --strip-components=1 && \
     rm -f /tmp/spark.tgz

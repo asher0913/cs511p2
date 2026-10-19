@@ -1,0 +1,366 @@
+{
+  "illinois": [
+    {
+      "id": 11192,
+      "title": "Illinois",
+      "score": 0.06066672735031655
+    },
+    {
+      "id": 219587,
+      "title": "United States",
+      "score": 0.027912557045335025
+    },
+    {
+      "id": 10193,
+      "title": "Chicago",
+      "score": 0.01620988009569797
+    },
+    {
+      "id": 144,
+      "title": "City",
+      "score": 0.016059438826807628
+    },
+    {
+      "id": 13404,
+      "title": "Democratic Party (United States)",
+      "score": 0.006695122204957641
+    },
+    {
+      "id": 368998,
+      "title": "2020 United States Census",
+      "score": 0.003784370168263465
+    },
+    {
+      "id": 5414,
+      "title": "Abraham Lincoln",
+      "score": 0.003719021124862662
+    },
+    {
+      "id": 4546,
+      "title": "Ronald Reagan",
+      "score": 0.0034063511503565095
+    },
+    {
+      "id": 223430,
+      "title": "Barack Obama",
+      "score": 0.0031158111108041562
+    },
+    {
+      "id": 884,
+      "title": "University",
+      "score": 0.0029189009138689847
+    }
+  ],
+  "computer science": [
+    {
+      "id": 700,
+      "title": "Science",
+      "score": 0.4873738014811064
+    },
+    {
+      "id": 112,
+      "title": "Computer",
+      "score": 0.17901760324665195
+    },
+    {
+      "id": 110,
+      "title": "Computer science",
+      "score": 0.0697990778701858
+    },
+    {
+      "id": 108,
+      "title": "Chemistry",
+      "score": 0.04117899538667727
+    },
+    {
+      "id": 17651,
+      "title": "Science fiction",
+      "score": 0.038033726807262615
+    },
+    {
+      "id": 502310,
+      "title": "Human",
+      "score": 0.025061966962883365
+    },
+    {
+      "id": 418926,
+      "title": "Natural science",
+      "score": 0.016232127546179444
+    },
+    {
+      "id": 591,
+      "title": "Physics",
+      "score": 0.012935094686714024
+    },
+    {
+      "id": 467,
+      "title": "Mathematics",
+      "score": 0.012805206035782528
+    },
+    {
+      "id": 2957,
+      "title": "Computer program",
+      "score": 0.012278352249985537
+    }
+  ],
+  "olympic games": [
+    {
+      "id": 5290,
+      "title": "Olympic Games",
+      "score": 0.24098650034087246
+    },
+    {
+      "id": 291,
+      "title": "France",
+      "score": 0.07256750469513619
+    },
+    {
+      "id": 219828,
+      "title": "Germany",
+      "score": 0.03421418149631572
+    },
+    {
+      "id": 403,
+      "title": "Japan",
+      "score": 0.03410132949206153
+    },
+    {
+      "id": 27,
+      "title": "Australia",
+      "score": 0.031931651891269196
+    },
+    {
+      "id": 2964,
+      "title": "Russia",
+      "score": 0.026712985537118296
+    },
+    {
+      "id": 2062,
+      "title": "Association football",
+      "score": 0.024627289646841806
+    },
+    {
+      "id": 460,
+      "title": "London",
+      "score": 0.022795007836549933
+    },
+    {
+      "id": 26435,
+      "title": "Summer Olympic Games",
+      "score": 0.021102946134702837
+    },
+    {
+      "id": 168777,
+      "title": "List of IOC country codes",
+      "score": 0.019692719303278452
+    }
+  ],
+  "river france": [
+    {
+      "id": 291,
+      "title": "France",
+      "score": 0.974719264897863
+    },
+    {
+      "id": 28272,
+      "title": "Departments of France",
+      "score": 0.37399931839362516
+    },
+    {
+      "id": 219587,
+      "title": "United States",
+      "score": 0.18870711263140108
+    },
+    {
+      "id": 939,
+      "title": "Water",
+      "score": 0.1735333794195643
+    },
+    {
+      "id": 219837,
+      "title": "World War II",
+      "score": 0.06525701111476027
+    },
+    {
+      "id": 363,
+      "title": "Italy",
+      "score": 0.04233364383197234
+    },
+    {
+      "id": 120,
+      "title": "China",
+      "score": 0.03719709024748697
+    },
+    {
+      "id": 856,
+      "title": "United Kingdom",
+      "score": 0.03333867768095384
+    },
+    {
+      "id": 219828,
+      "title": "Germany",
+      "score": 0.03235194085592321
+    },
+    {
+      "id": 144,
+      "title": "City",
+      "score": 0.03159069722364205
+    }
+  ],
+  "music": [
+    {
+      "id": 472,
+      "title": "Music",
+      "score": 0.22558080810416345
+    },
+    {
+      "id": 219587,
+      "title": "United States",
+      "score": 0.05896910019713003
+    },
+    {
+      "id": 2041,
+      "title": "Pop music",
+      "score": 0.04334789262597671
+    },
+    {
+      "id": 939,
+      "title": "Water",
+      "score": 0.03155472786886463
+    },
+    {
+      "id": 5022,
+      "title": "Classical music",
+      "score": 0.029426692144917093
+    },
+    {
+      "id": 12945,
+      "title": "Rock and roll",
+      "score": 0.024704470283511186
+    },
+    {
+      "id": 502310,
+      "title": "Human",
+      "score": 0.02355690235004932
+    },
+    {
+      "id": 24302,
+      "title": "Folk music",
+      "score": 0.016403609504931947
+    },
+    {
+      "id": 566,
+      "title": "New York City",
+      "score": 0.01285339794202693
+    },
+    {
+      "id": 112,
+      "title": "Computer",
+      "score": 0.0113458506938688
+    }
+  ],
+  "jaguar": [
+    {
+      "id": 219587,
+      "title": "United States",
+      "score": 0.04778546871739346
+    },
+    {
+      "id": 3009,
+      "title": "California",
+      "score": 0.0058942856580019715
+    },
+    {
+      "id": 6799,
+      "title": "MacOS",
+      "score": 0.0016933168894958355
+    },
+    {
+      "id": 6416,
+      "title": "Birmingham",
+      "score": 0.001260039455921236
+    },
+    {
+      "id": 24573,
+      "title": "Felidae",
+      "score": 0.0009994884151954802
+    },
+    {
+      "id": 9799,
+      "title": "Jaguar",
+      "score": 0.000879093430317839
+    },
+    {
+      "id": 3279,
+      "title": "Jaguar Cars",
+      "score": 0.0007102913791112518
+    },
+    {
+      "id": 10121,
+      "title": "Tropical rainforest",
+      "score": 0.00062789105194498
+    },
+    {
+      "id": 3788,
+      "title": "Video game console",
+      "score": 0.0005701335433606851
+    },
+    {
+      "id": 23179,
+      "title": "Ford Motor Company",
+      "score": 0.0004194167561521444
+    }
+  ],
+  "champaign": [
+    {
+      "id": 123065,
+      "title": "United States metropolitan area",
+      "score": 0.0007930403148450838
+    },
+    {
+      "id": 14875,
+      "title": "Constantinople",
+      "score": 0.000586702909338713
+    },
+    {
+      "id": 112260,
+      "title": "University of Illinois Urbana-Champaign",
+      "score": 0.0005760117469066107
+    },
+    {
+      "id": 146730,
+      "title": "Cornell University",
+      "score": 0.0003615549618040773
+    },
+    {
+      "id": 23554,
+      "title": "Roger Ebert",
+      "score": 0.000351556455774913
+    },
+    {
+      "id": 220487,
+      "title": "Medical school",
+      "score": 0.0002905550737984392
+    },
+    {
+      "id": 116261,
+      "title": "Association of American Universities",
+      "score": 0.00019522889994630642
+    },
+    {
+      "id": 56763,
+      "title": "Biomass",
+      "score": 0.0001568745722331637
+    },
+    {
+      "id": 815814,
+      "title": "List of current members of the United States House of Representatives",
+      "score": 0.00014934943507140575
+    },
+    {
+      "id": 305147,
+      "title": "Emblem",
+      "score": 0.00014302766004547002
+    }
+  ]
+}

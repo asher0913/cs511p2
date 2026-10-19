@@ -50,7 +50,7 @@ def hdfs_lines(directory):
 
 def posting_rows():
     for line in hdfs_lines(INDEX_URI + "/impacts"):
-        term, _, ids, scores = line.split("\t")
+        term, _, ids, scores, _tfs = line.split("\t")
         id_array, score_array = array("q"), array("d")
         id_array.frombytes(base64.b64decode(ids))
         score_array.frombytes(base64.b64decode(scores))
@@ -129,12 +129,14 @@ def main(argv):
     print("\nmedian latency of %d warm runs (ms):" % REPEATS)
     print("%-20s %8s %10s %10s  %s" % ("query", "matches", "packed", "rows", "same top 10"))
     packed_all, rows_all = [], []
+    all_same = True
     for query in queries:
         terms = frozenset(tokenize(query))
         mine, packed_ms = timed(packed.search, terms)
         theirs, rows_ms = timed(lambda t: rows_search(rows, t), terms)
         same = [a for _, a, _ in mine] == [a for _, a, _ in theirs] and all(
             abs(s1 - s2) <= 1e-9 * max(abs(s1), 1e-300) for (s1, _, _), (s2, _, _) in zip(mine, theirs))
+        all_same = all_same and same
         matches = rows.execute(MATCHES_QUERY.format(
             marks=",".join("?" * len(terms)), count=len(terms)), sorted(terms)).fetchone()[0] \
             if terms else 0
@@ -147,7 +149,7 @@ def main(argv):
         print("%-7s median %.2f ms, p95 %.2f ms, max %.2f ms"
               % (name, statistics.median(values), p95, max(values)))
     os.remove(ROWS)
-    return 0
+    return 0 if all_same else 1
 
 
 if __name__ == "__main__":

@@ -1,0 +1,22 @@
+self-check: nodes/edges/dangling (285052, 3962440, 2797) (reference (285052, 3962440, 2797)), iterations 51 (reference 51),
+            largest relative rank difference 5.3e-13, target position 30973 (reference 30973)
+
+ten added pages, by link structure:
+  star: every page links only to the target         position  16325   target rank  +119.0%
+  ring: page i -> page i+1 and the target           position  17339   target rank  +103.5%
+  hub: 9 pages -> 1 hub -> the target               position  17378   target rank  +103.0%
+  chain: page 0 -> ... -> page 9 -> the target      position  20912   target rank   +63.7%
+  clique: every page -> all others and the target   position  22414   target rank   +50.6%
+  dangling: pages without links                     position  30973   target rank    -0.0%
+  (full points at position <= 16488)
+
+star with k pages:
+  k= 1  position  28336   gain per page 4.5844e-07   = 1.025 x c(1-c)/N
+  k= 2  position  26192   gain per page 4.5844e-07   = 1.025 x c(1-c)/N
+  k= 5  position  21362   gain per page 4.5844e-07   = 1.025 x c(1-c)/N
+  k=10  position  16325   gain per page 4.5843e-07   = 1.025 x c(1-c)/N
+
+keyword search "champaign" (df 114, tf in the target 2):
+  k= 0  target in place 18, score 6.0272e-05, 10th score 1.4303e-04
+  k=10  target in place 11, score 1.3201e-04, 10th score 1.4303e-04
+  fewest star pages that reach the top 10: 12 (with 11 the target is in place 11)

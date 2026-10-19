@@ -1,0 +1,492 @@
+% CS 511 Fall 2026, Project 2 submission report.
+% Build with: latexmk -pdf -interaction=nonstopmode -halt-on-error report.tex
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{newpxtext,newpxmath}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{needspace}
+\usepackage{fancyhdr}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{array}
+\usepackage[colorlinks=true,urlcolor=blue!55!black,citecolor=blue!55!black,linkcolor=blue!55!black]{hyperref}
+
+\definecolor{illinoisblue}{RGB}{19,41,75}
+\definecolor{illinoisorange}{RGB}{255,95,5}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\answer}{\textcolor{illinoisblue}{\textbf{Answer.}}}
+\newcommand{\teamname}{BDG}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlist{nosep,leftmargin=1.6em}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small CS 511 --- Project 2}
+\fancyhead[R]{\small PageRank and Search}
+\fancyfoot[C]{\thepage}
+\setlength{\headheight}{14pt}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries\color{illinoisblue}CS 511 Project 2 Report}\\[6pt]
+  {\large PageRank, a Search API, and Link Spam}\\[16pt]
+  \begin{tabular}{rl}
+    \textbf{Team:} & \teamname \\
+    \textbf{Members:} & Yixuan Zhang (NetID: \code{yixuan58}) \\
+                       & Haoxuan Fan (NetID: \code{hfan12}) \\
+                       & Yilin Wang (NetID: \code{yilin22}) \\
+    \textbf{Course:} & CS 511, Fall 2026 \\
+    \textbf{Date:} & October 19, 2026
+  \end{tabular}
+\end{center}
+
+\vspace{8pt}
+\hrule
+\vspace{10pt}
+
+The system carries the Project 1 cluster over unchanged in shape: three Docker
+containers run Hadoop 3.3.6 (HDFS at \code{hdfs://main:9000}) and Spark 3.4.1
+(master at \code{spark://main:7077}). \code{pagerank.py} computes PageRank
+\cite{pagerank} with RDD operations, and a search API on \code{main} serves the
+top 10 articles for a query from a SQLite database. From a clean \code{make
+start}, \code{make test} scores 70/70 on a Docker VM with 6 CPUs and 8\,GB of
+memory, meeting the handout's memory requirement:
+
+\begin{center}
+\begin{tabular}{llr}
+\toprule
+Part & What the tests check & Score \\
+\midrule
+0 & 3 DataNodes, 3 executors, \code{/spark/checkpoints} & 10/10 \\
+1 & graph records and statistics, rank values, order, convergence (51 iterations) & 30/30 \\
+2 & 15/15 queries correct; p95 latency 4.1\,ms (limit 200\,ms) & 20/20 \\
+4 & target 155765 moved from position 30{,}973 to 16{,}325 (full points $\le$ 16{,}488) & 10/10 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The measurements use this deployment on the full dataset: 285{,}052
+valid articles, 3{,}962{,}440 links, 997{,}846 distinct terms, and 21{,}932{,}739
+postings.
+
+\section*{Part 2: Search API}
+
+\begin{enumerate}[label=\arabic*.]
+  \item \textbf{Why did you choose this database and index layout? What
+  alternatives did you consider? Support your choice with index build time,
+  database load time, storage size, and query latency.}
+
+  \answer{} \textbf{Database: SQLite.} It is embedded in the server process,
+  ships with Python, and needs no service to start, configure, or keep alive
+  on \code{main}; the whole index is one file that \code{serve.sh} builds under
+  a temporary name and renames into place. The server opens that file
+  read-only and \emph{immutable}, which tells SQLite to skip all locking, and
+  memory-maps it so that concurrent connections share the operating system's
+  page cache \cite{sqlite}. It reuses connections from a pool, because the
+  HTTP server starts a new thread for every request.
+
+  \textbf{Layout: one row per term, holding the term's postings packed and
+  pre-scored.} The score of an article for a query is
+  $\mathrm{PR}(a)\sum_t \mathrm{tf}(t,a)\ln(N/\mathrm{df}(t))
+  = \sum_t \mathrm{PR}(a)\,\mathrm{tf}(t,a)\ln(N/\mathrm{df}(t))$,
+  so each posting can carry its own share of the final score. The Spark
+  indexer computes that share for every posting, broadcasting the 285 thousand
+  ranks to the executors instead of joining them against 22 million postings,
+  and sorts each term's postings by it. A posting list is stored as three packed
+  arrays of int64 ids, float64 scores, and int64 term frequencies. Retaining
+  the integer term frequencies makes multi-term scores reproducible instead
+  of summing independently rounded, pre-multiplied impacts. The preordering is
+  the impact ordering of
+  information retrieval \cite{manning}:
+  \begin{itemize}
+    \item a one-term query uses SQLite's \code{substr} to return only the first
+          10 ids and scores to Python. SQLite may still access database pages;
+          the server avoids transferring and decoding the complete BLOB;
+    \item a multi-term query fetches each term's row, intersects the lists
+          starting from the shortest so the candidate set only shrinks, and
+          computes the sum of the original term weights, and then multiplies
+          by the article's rank. A small read-only rank map is loaded from
+          SQLite at startup. Near the top-10 cutoff, exact rational arithmetic
+          over the stored binary floating-point ranks and IDFs distinguishes
+          true score differences from summation roundoff. Equal scores use
+          ascending article id; genuinely distinct scores are never rounded
+          into a tie. Single-term lists are ordered by exact rank times tf,
+          since IDF is the same nonnegative factor for the whole list.
+  \end{itemize}
+
+  \textbf{Alternatives considered.}
+  \begin{itemize}
+    \item \emph{One row per posting in SQLite}, keyed by \code{(term, id)},
+          with a single \code{GROUP BY id HAVING COUNT(*) = k} query. It is the
+          natural relational design and the strongest competitor, so we built
+          it from the same index and measured it (Table~\ref{tab:layouts}).
+    \item \emph{The template's text layout} (\code{term<TAB>id:weight,...}
+          with ranks in a separate table). The loader would have to parse 22
+          million \code{id:weight} strings in Python, and every query would
+          multiply by the rank and sort all matches; packing and pre-scoring
+          in Spark moves that work into the parallel build.
+    \item \emph{A server database} such as PostgreSQL. We do not need multiple
+          writers or remote database clients for this read-only service. It
+          would add a service to install, start, and keep healthy on
+          \code{main}, plus a client-server round trip on each query.
+    \item \emph{Redis sorted sets}, where \code{ZINTERSTORE} computes exactly a
+          weighted AND. An in-memory posting database would compete for RAM
+          with HDFS and Spark on the 8\,GB VM. We did not benchmark Redis, so
+          this is an architectural alternative rather than a measured result.
+    \item \emph{A Python dictionary loaded at startup.} It avoids SQL lookups,
+          but eagerly materializing millions of Python posting objects costs
+          memory and startup work compared with SQLite's lazy reads. We did
+          not benchmark this alternative and do not claim it is fastest.
+  \end{itemize}
+
+  \textbf{Measurements.} \code{serve.sh} times the build and the load
+  separately. The comparison comes from our script
+  \code{analysis/\allowbreak layout\_benchmark.py}, run on \code{main}
+  against the index that \code{serve.sh} had just built. Both databases load
+  the same Spark output, isolating database layout and loading costs; the
+  comparison does not claim an independently optimized relational Spark
+  pipeline would have the same build time. Sizes use decimal MB and GB.
+
+  \begin{table}[ht]
+  \centering
+  \caption{The chosen layout against one row per posting, full dataset.}
+  \label{tab:layouts}
+  \begin{tabular}{lrr}
+  \toprule
+   & Packed impacts + TF (chosen) & One row per posting \\
+  \midrule
+  Index build in Spark            & 118.4\,s & same index \\
+  Database load                   & 7.7\,s  & 26.3\,s \\
+  Database file                   & 615.1\,MB & 617.3\,MB \\
+  Index in HDFS (3 replicas)      & \multicolumn{2}{c}{733.9\,MB (2.2\,GB)} \\
+  Query median / p95 / max        & 0.03 / 2.43 / 8.94\,ms & 2.71 / 10.60 / 15.59\,ms \\
+  \bottomrule
+  \end{tabular}
+  \end{table}
+
+  For each query we take the median of 20 warm \code{search()} calls; the
+  table's median, p95, and maximum summarize those per-query medians, not all
+  individual HTTP requests. Through HTTP, the graded run measured a median of
+  1.4\,ms, a p95 of 4.1\,ms, and a maximum of 10.3\,ms. Both layouts returned
+  identical results for all 15 graded queries. Table~\ref{tab:latency} shows
+  where the difference comes from: a one-term query costs the packed layout
+  one row read regardless of how common the term is, while the relational
+  layout must scan, group, and sort every match.
+
+  \begin{table}[ht]
+  \centering
+  \caption{Per-query latency in milliseconds (median of 20 warm runs).}
+  \label{tab:latency}
+  \small
+  \begin{tabular}{lrrr@{\hspace{2.2em}}lrrr}
+  \toprule
+  Query & Matches & Packed & Rows & Query & Matches & Packed & Rows \\
+  \midrule
+  university       & 19{,}790 & 0.02 & 5.29  & illinois      & 3{,}766 & 0.01 & 0.96 \\
+  computer science & 1{,}082  & 1.21 & 3.71  & music         & 13{,}542 & 0.02 & 3.46 \\
+  river france     & 1{,}411  & 2.43 & 10.60 & city          & 38{,}486 & 0.03 & 9.05 \\
+  search engine    & 295      & 0.45 & 1.33  & world war     & 8{,}458 & 8.94 & 15.59 \\
+  stanford         & 952      & 0.01 & 0.24  & olympic games & 1{,}351 & 1.24 & 3.81 \\
+  champaign        & 114      & 0.01 & 0.04  & barack obama  & 633     & 0.46 & 0.45 \\
+  data network     & 469      & 0.70 & 2.71  & the of, qwxzv & 0       & 0.00 & 0.00 \\
+  \bottomrule
+  \end{tabular}
+  \end{table}
+
+  The measurements expose the layout's tradeoffs. Storing integer term
+  frequencies as well as impacts uses more space than storing impacts alone,
+  but it preserves enough information to evaluate the specified multi-term
+  score accurately. The index is tied to one set
+  of ranks, so new PageRank results require a rebuild, which \code{serve.sh}
+  does on every invocation. Multi-term queries still decode the selected
+  complete posting lists and their cost therefore grows with term frequency;
+  the one-row lookup does not make that work constant-time. The HTTP p95,
+  rather than the in-process benchmark, determines the graded latency score.
+\end{enumerate}
+
+\section*{Part 3: Example Queries}
+
+Results come from our own ranks produced by \code{make test-pagerank}
+(51 iterations, 295\,s). We then ran \code{make serve} with
+\code{RANKS=hdfs://main:9000/wiki/full/test-pagerank/ranks} and captured
+the HTTP queries with \code{analysis/capture\_queries.py}; the service used
+our computed ranks rather than the search test's reference-rank input.
+
+\begin{enumerate}[label=\textbf{Q\arabic*.}]
+  \item \textbf{Top 5 results for \code{illinois}, \code{computer science},
+  \code{olympic games}, \code{river france}, and \code{music}.}
+
+  \answer{}
+
+  \begin{center}
+  \small
+  \begin{tabular}{c rl rl}
+  \toprule
+  & \multicolumn{2}{c}{\code{illinois}} & \multicolumn{2}{c}{\code{computer science}} \\
+  \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+  1 & 11192  & Illinois                         & 700   & Science \\
+  2 & 219587 & United States                    & 112   & Computer \\
+  3 & 10193  & Chicago                          & 110   & Computer science \\
+  4 & 144    & City                             & 108   & Chemistry \\
+  5 & 13404  & Democratic Party (United States) & 17651 & Science fiction \\
+  \midrule
+  & \multicolumn{2}{c}{\code{olympic games}} & \multicolumn{2}{c}{\code{river france}} \\
+  \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+  1 & 5290   & Olympic Games & 291    & France \\
+  2 & 291    & France        & 28272  & Departments of France \\
+  3 & 219828 & Germany       & 219587 & United States \\
+  4 & 403    & Japan         & 939    & Water \\
+  5 & 27     & Australia     & 219837 & World War II \\
+  \midrule
+  & \multicolumn{2}{c}{\code{music}} & & \\
+  \cmidrule(lr){2-3}
+  1 & 472    & Music          & & \\
+  2 & 219587 & United States  & & \\
+  3 & 2041   & Pop music      & & \\
+  4 & 939    & Water          & & \\
+  5 & 5022   & Classical music & & \\
+  \bottomrule
+  \end{tabular}
+  \end{center}
+
+  \item \textbf{Your own query, its top 10, whether the results match your
+  expectations, and which results PageRank helps or hurts.}
+
+  \answer{} We searched for \code{jaguar}, a word with several senses: the
+  animal, the car maker, and several products named after them. It occurs in
+  173 articles. Table~\ref{tab:jaguar} lists the served top 10 with each
+  article's term frequency and its position among all articles by PageRank.
+
+  \begin{table}[ht]
+  \centering
+  \caption{Top 10 for \code{jaguar}, and what each article contributes to its score.}
+  \label{tab:jaguar}
+  \small
+  \begin{tabular}{rrlrrr}
+  \toprule
+  \# & Id & Title & tf & PageRank & PageRank position \\
+  \midrule
+  1  & 219587 & United States        & 1  & $6.45\times10^{-3}$ & 1 \\
+  2  & 3009   & California           & 1  & $7.96\times10^{-4}$ & 42 \\
+  3  & 6799   & MacOS                & 3  & $7.62\times10^{-5}$ & 1{,}794 \\
+  4  & 6416   & Birmingham           & 2  & $8.51\times10^{-5}$ & 1{,}544 \\
+  5  & 24573  & Felidae              & 3  & $4.50\times10^{-5}$ & 3{,}237 \\
+  6  & 9799   & Jaguar               & 5  & $2.37\times10^{-5}$ & 6{,}245 \\
+  7  & 3279   & Jaguar Cars          & 20 & $4.79\times10^{-6}$ & 26{,}070 \\
+  8  & 10121  & Tropical rainforest  & 1  & $8.48\times10^{-5}$ & 1{,}549 \\
+  9  & 3788   & Video game console   & 1  & $7.70\times10^{-5}$ & 1{,}775 \\
+  10 & 23179  & Ford Motor Company   & 1  & $5.66\times10^{-5}$ & 2{,}522 \\
+  \bottomrule
+  \end{tabular}
+  \end{table}
+
+  The list only partly matches our expectations. We expected the animal's
+  article first and the car maker close behind. Most entries do correspond to a
+  real sense of the word: Mac OS X 10.2 was named Jaguar, the Atari Jaguar was a
+  game console, Ford owned Jaguar from 1989 to 2008, Jaguar's car plant is in
+  Birmingham, and the animal lives in tropical rainforest. But the two
+  first-placed articles mention the word once, in passing.
+
+  The reason is that the score multiplies PageRank linearly into a term weight
+  that varies far less. Within these ten results PageRank spans more than three
+  orders of magnitude, a factor of 1{,}345, while term frequency spans a factor
+  of 20. Ranking by tf-idf alone, without PageRank, puts Jaguar Cars first,
+  followed by Jaguar Racing, Cosworth, Jaguar Land Rover, CLAAS Jaguar, and
+  three Formula One drivers.
+
+  \begin{itemize}
+    \item \textbf{PageRank hurts} precision at the top: United States and
+          California rank first and second purely on authority. Jaguar Cars,
+          the article that uses the word most (20 times), falls from first to
+          seventh.
+    \item \textbf{PageRank helps} by demoting narrow pages that repeat the word
+          without being about it, the racing drivers and a combine harvester,
+          and by promoting broadly relevant ones: the animal's article rises
+          from tenth to sixth and Felidae enters the top 10.
+  \end{itemize}
+  A possible future alternative is multiplying the text weight by
+  $\mathrm{PR}^{\alpha}$ with $0<\alpha<1$, or using PageRank only to break
+  relevance near-ties. The positive power compresses the authority ratio;
+  directly multiplying by $\log\mathrm{PR}$ would instead produce negative
+  factors because normalized ranks are below one. The submitted service uses
+  the assignment's original formula throughout; these are suggestions for
+  a different ranking design.
+\end{enumerate}
+
+\section*{Part 4: Search Engineering}
+
+\begin{enumerate}[label=\arabic*.]
+  \item \textbf{What strategy did you use, and why does it work? Give the
+  target's PageRank position before and after.}
+
+  \answer{} \textbf{A star: each of the 10 added pages links only to Champaign,
+  Illinois (id 155765).} The target moved from position
+  \textbf{30{,}973} to \textbf{16{,}325}, its rank from
+  $3.85\times10^{-6}$ to $8.44\times10^{-6}$ (+119\%), comfortably inside
+  the full-points threshold of 16{,}488. The test reports this position, which
+  equals the best achievable with 10 pages recorded in
+  \code{attack.truth}.
+
+  It works because of what an added page can and cannot receive. No existing
+  article links to it, so its only income is the share of rank spread over all
+  pages: the teleport share $(1-c)/N$ plus a small part of the dangling pages'
+  rank. Each iteration it passes the fraction $c$ of that rank along its single
+  link, so every page adds about $c(1-c)/N$ to the target. The measured gain is
+  approximately $4.58\times10^{-7}$ per page, about $1.025$ times
+  $c(1-c)/N$. Dangling-rank redistribution and propagation through the
+  original graph affect this factor, so it should not be attributed solely
+  to one teleport term. For this small page budget the gain is nearly linear, and against a
+  baseline of $3.85\times10^{-6}$ ten pages more than double the target's rank.
+  Any wiring that passes rank between added pages before it reaches the target
+  only loses the teleport fraction $1-c$ at every extra hop, which is why
+  the star is optimal. Gy\"ongyi and Garcia-Molina reach the same structure
+  for an optimal single-target spam farm \cite{alliances}; their optimum also
+  has the target link back to the farm, which is impossible here because
+  existing articles cannot change. The pages' text never contains
+  \code{champaign}, so they cannot appear in that query's results themselves.
+
+  \Needspace{5\baselineskip}
+  \item \textbf{Describe another link structure you tried and its result.}
+
+  \answer{} \textbf{A ring}, in which page $i$ links to page $i+1$ (wrapping
+  around) and to the target, reached only position \textbf{17{,}339} with
+  our independently checked sparse-matrix experiment, which lies in the
+  grader's 5-of-10 interval. Each page
+  now splits its rank between the target and the next page, and rank circulating
+  around the ring loses 15\% per hop before reaching the target, so the target
+  gains 104\% instead of 119\%. We also evaluated other wirings with
+  \code{analysis/attack\_analysis.py}, which reimplements the grader's PageRank
+  with sparse matrices; it reproduces every reference rank to a relative
+  $5.3\times10^{-13}$ and the reference positions exactly.
+
+  \begin{center}
+  \small
+  \begin{tabular}{lrr}
+  \toprule
+  Ten added pages, wired as & Target position & Target rank \\
+  \midrule
+  Star: each page links only to the target            & 16{,}325 & +119\% \\
+  Ring: page $i \to$ page $i+1$ and the target        & 17{,}339 & +104\% \\
+  Hub: nine pages $\to$ one page $\to$ the target     & 17{,}378 & +103\% \\
+  Chain: page $0 \to \dots \to$ page $9 \to$ target  & 20{,}912 & +64\% \\
+  Clique: each page $\to$ all others and the target  & 22{,}414 & +51\% \\
+  No links (dangling pages)                           & 30{,}973 & 0\% \\
+  \bottomrule
+  \end{tabular}
+  \end{center}
+
+  \Needspace{5\baselineskip}
+  \item \textbf{Compare the top 10 search results for \code{champaign} before
+  and after. Does the target appear in either list?}
+
+  \answer{} \textbf{The target appears in neither list}, and the two lists
+  contain the same ten articles in the same order:
+
+  \begin{center}
+  \small
+  \begin{tabular}{rr>{\raggedright\arraybackslash}p{2.55in}rr}
+  \toprule
+  \# & Id & Title & Score before & Score after \\
+  \midrule
+  1  & 123065 & United States metropolitan area & $7.930\times10^{-4}$ & $7.930\times10^{-4}$ \\
+  2  & 14875  & Constantinople                  & $5.867\times10^{-4}$ & $5.867\times10^{-4}$ \\
+  3  & 112260 & University of Illinois Urbana-Champaign & $5.689\times10^{-4}$ & $5.760\times10^{-4}$ \\
+  4  & 146730 & Cornell University              & $3.616\times10^{-4}$ & $3.616\times10^{-4}$ \\
+  5  & 23554  & Roger Ebert                     & $3.512\times10^{-4}$ & $3.516\times10^{-4}$ \\
+  6  & 220487 & Medical school                  & $2.905\times10^{-4}$ & $2.906\times10^{-4}$ \\
+  7  & 116261 & Association of American Universities & $1.952\times10^{-4}$ & $1.952\times10^{-4}$ \\
+  8  & 56763  & Biomass                         & $1.569\times10^{-4}$ & $1.569\times10^{-4}$ \\
+  9  & 815814 & List of current members of the United States House of Representatives & $1.493\times10^{-4}$ & $1.493\times10^{-4}$ \\
+  10 & 305147 & Emblem                          & $1.430\times10^{-4}$ & $1.430\times10^{-4}$ \\
+  \bottomrule
+  \end{tabular}
+  \end{center}
+
+  The target rose from 18th to \textbf{11th} for this query, with a score of
+  $1.320\times10^{-4}$ against $1.430\times10^{-4}$ for the 10th result. The
+  only visible change inside the list is a side effect of the attack: the rank
+  pumped into the target flows on along its own 18 links. The University of
+  Illinois Urbana-Champaign (3rd), which the target links to directly, gains the
+  most; Roger Ebert and Medical school gain a little through longer paths.
+
+  \Needspace{5\baselineskip}
+  \item \textbf{Estimate how many added pages would put the target in the top
+  10, and explain your reasoning.}
+
+  \answer{} \textbf{About 12 pages.} The target's score for \code{champaign} is
+  $\mathrm{PR}(\text{target})\cdot \mathrm{tf}\cdot\ln(N/\mathrm{df})$ with
+  $\mathrm{tf}=2$ and $\mathrm{df}=114$. The added pages never contain the word,
+  so they leave df unchanged and scale $\ln(N/\mathrm{df})$ identically for
+  every candidate; only the target's rank has to grow. To reach the 10th score
+  of $1.430\times10^{-4}$ the target needs
+  \[
+    \mathrm{PR} \ge \frac{1.430\times10^{-4}}{2\,\ln(285052/114)} = 9.14\times10^{-6},
+  \]
+  and each star page adds $4.58\times10^{-7}$, so it needs
+  $(9.14 - 3.85)\times10^{-6} / 4.58\times10^{-7} \approx 11.5$, that is 12
+  pages. This is a first-order estimate: adding pages changes $N$ and the
+  redistribution term, and competitors' ranks can also change through the
+  target's outgoing links. Recomputing PageRank with $k$ added pages checks
+  those effects rather than assuming a fixed cutoff. The analysis confirms:
+  with 11 pages the target is 11th, and with 12 it is 10th.
+
+  \Needspace{5\baselineskip}
+  \item \textbf{How could a search engine defend against this attack?}
+
+  \answer{} The attack's leverage is that every page, even one nobody links to,
+  receives teleport rank $(1-c)/N$ for free and may pass it on. Defenses remove
+  that subsidy or refuse to count such votes:
+  \begin{itemize}
+    \item \emph{Non-uniform teleport.} Personalized PageRank jumps only to a
+          set of trusted pages, as in TrustRank \cite{trustrank}. A page that
+          no trusted page reaches then has essentially no rank to give, and the
+          farm contributes nothing.
+    \item \emph{Discount links from pages without authority of their own}:
+          ignore or down-weight out-links of pages with no in-links, very new
+          pages, or pages whose content is near-duplicate boilerplate.
+    \item \emph{Detect the farm's shape.} Many fresh pages that link to the same
+          single target, share text, and receive no links back are a strong
+          link-spam signature; collapse them into one vote or drop them.
+    \item \emph{Count votes per source}, such as per site, domain, or account,
+          rather than per page, so creating more pages does not create more
+          votes.
+    \item \emph{Do not let PageRank dominate relevance.} As Part 3 showed, a
+          linear PageRank factor lets authority swamp the text; damping it
+          shrinks the payoff of any rank manipulation.
+  \end{itemize}
+\end{enumerate}
+
+\clearpage
+\begin{thebibliography}{9}
+\setlength{\itemsep}{2pt}
+\small
+\bibitem{pagerank}
+L. Page, S. Brin, R. Motwani, and T. Winograd, ``The PageRank citation ranking:
+Bringing order to the Web,'' Stanford InfoLab Technical Report, 1999.
+
+\bibitem{manning}
+C. D. Manning, P. Raghavan, and H. Sch\"utze, \emph{Introduction to Information
+Retrieval}. Cambridge University Press, 2008, Sections 6.2 and 7.1.5.
+
+\bibitem{alliances}
+Z. Gy\"ongyi and H. Garcia-Molina, ``Link spam alliances,'' in \emph{Proc.\ 31st
+International Conference on Very Large Data Bases (VLDB)}, 2005.
+
+\bibitem{trustrank}
+Z. Gy\"ongyi, H. Garcia-Molina, and J. Pedersen, ``Combating Web spam with
+TrustRank,'' in \emph{Proc.\ 30th International Conference on Very Large Data
+Bases (VLDB)}, 2004.
+
+\bibitem{sqlite}
+SQLite, ``URI filenames'' and ``Memory-mapped I/O.''
+\url{https://www.sqlite.org/uri.html}, \url{https://www.sqlite.org/mmap.html}.
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,11 @@
+test_close_distinct_scores_are_not_rounded_to_a_tie (test_search_regressions.SearchChecks.test_close_distinct_scores_are_not_rounded_to_a_tie) ... ok
+test_empty_missing_and_repeated_terms (test_search_regressions.SearchChecks.test_empty_missing_and_repeated_terms) ... ok
+test_equal_scores_at_the_top_ten_boundary (test_search_regressions.SearchChecks.test_equal_scores_at_the_top_ten_boundary) ... ok
+test_nine_article_equal_score_ids (test_search_regressions.SearchChecks.test_nine_article_equal_score_ids) ... ok
+test_randomized_oracle_and_concurrent_requests (test_search_regressions.SearchChecks.test_randomized_oracle_and_concurrent_requests) ... ok
+test_zero_idf_ties_and_top_ten (test_search_regressions.SearchChecks.test_zero_idf_ties_and_top_ten) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 1.186s
+
+OK

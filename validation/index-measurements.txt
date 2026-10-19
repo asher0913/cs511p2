@@ -1,0 +1,5 @@
+INDEX BUILD SECONDS: 118.4
+DATABASE LOADED: 285052 articles, 997846 terms, 21932739 postings
+DATABASE SIZE: 615071744 bytes
+DATABASE LOAD SECONDS: 7.7
+INDEX SIZE IN HDFS (size, with replicas): 699.9 M  2.1 G  hdfs://main:9000/search/index

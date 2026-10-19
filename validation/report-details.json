@@ -1,0 +1,283 @@
+{
+  "meta": {
+    "articles": "285052",
+    "built": "2026-10-19T16:02:01+0000",
+    "index_uri": "hdfs://main:9000/search/index",
+    "postings": "21932739",
+    "terms": "997846"
+  },
+  "jaguar": {
+    "df": 173,
+    "top10": [
+      {
+        "id": 219587,
+        "title": "United States",
+        "score": 0.04778269325534774,
+        "tf": 1,
+        "pagerank": 0.006450900556377,
+        "pagerank_position": 1
+      },
+      {
+        "id": 3009,
+        "title": "California",
+        "score": 0.005894222692941696,
+        "tf": 1,
+        "pagerank": 0.000795749294543,
+        "pagerank_position": 42
+      },
+      {
+        "id": 6799,
+        "title": "MacOS",
+        "score": 0.0016933465397709873,
+        "tf": 3,
+        "pagerank": 7.620339353953e-05,
+        "pagerank_position": 1794
+      },
+      {
+        "id": 6416,
+        "title": "Birmingham",
+        "score": 0.001260060856984348,
+        "tf": 2,
+        "pagerank": 8.505723233254e-05,
+        "pagerank_position": 1544
+      },
+      {
+        "id": 24573,
+        "title": "Felidae",
+        "score": 0.0009994996289722888,
+        "tf": 3,
+        "pagerank": 4.4979135564e-05,
+        "pagerank_position": 3237
+      },
+      {
+        "id": 9799,
+        "title": "Jaguar",
+        "score": 0.000879077436000297,
+        "tf": 5,
+        "pagerank": 2.373596268711e-05,
+        "pagerank_position": 6245
+      },
+      {
+        "id": 3279,
+        "title": "Jaguar Cars",
+        "score": 0.000710307799346309,
+        "tf": 20,
+        "pagerank": 4.794753775719e-06,
+        "pagerank_position": 26070
+      },
+      {
+        "id": 10121,
+        "title": "Tropical rainforest",
+        "score": 0.0006278945182717209,
+        "tf": 1,
+        "pagerank": 8.476887386024e-05,
+        "pagerank_position": 1549
+      },
+      {
+        "id": 3788,
+        "title": "Video game console",
+        "score": 0.0005701446019380011,
+        "tf": 1,
+        "pagerank": 7.697234875821e-05,
+        "pagerank_position": 1775
+      },
+      {
+        "id": 23179,
+        "title": "Ford Motor Company",
+        "score": 0.000419420834668027,
+        "tf": 1,
+        "pagerank": 5.662389269808e-05,
+        "pagerank_position": 2522
+      }
+    ],
+    "tfidf_top10": [
+      {
+        "id": 3279,
+        "title": "Jaguar Cars",
+        "tf": 20
+      },
+      {
+        "id": 287324,
+        "title": "Jaguar Racing",
+        "tf": 10
+      },
+      {
+        "id": 262497,
+        "title": "Cosworth",
+        "tf": 9
+      },
+      {
+        "id": 878967,
+        "title": "Jaguar Land Rover",
+        "tf": 9
+      },
+      {
+        "id": 110557,
+        "title": "CLAAS Jaguar",
+        "tf": 8
+      },
+      {
+        "id": 225966,
+        "title": "Mark Webber",
+        "tf": 7
+      },
+      {
+        "id": 260376,
+        "title": "Pedro de la Rosa",
+        "tf": 6
+      },
+      {
+        "id": 264873,
+        "title": "Christian Klien",
+        "tf": 6
+      },
+      {
+        "id": 1101150,
+        "title": "2023–24 Formula E World Championship",
+        "tf": 6
+      },
+      {
+        "id": 9799,
+        "title": "Jaguar",
+        "tf": 5
+      }
+    ]
+  },
+  "champaign": {
+    "df": 114,
+    "top10": [
+      {
+        "id": 123065,
+        "title": "United States metropolitan area",
+        "score": 0.0007930281780669593,
+        "tf": 1,
+        "pagerank": 0.0001013554477734,
+        "pagerank_position": 1244
+      },
+      {
+        "id": 14875,
+        "title": "Constantinople",
+        "score": 0.0005867091070617387,
+        "tf": 1,
+        "pagerank": 7.498619330769e-05,
+        "pagerank_position": 1829
+      },
+      {
+        "id": 112260,
+        "title": "University of Illinois Urbana-Champaign",
+        "score": 0.0005688904071045618,
+        "tf": 4,
+        "pagerank": 1.817720465073e-05,
+        "pagerank_position": 8090
+      },
+      {
+        "id": 146730,
+        "title": "Cornell University",
+        "score": 0.0003615521039166698,
+        "tf": 1,
+        "pagerank": 4.620929797881e-05,
+        "pagerank_position": 3143
+      },
+      {
+        "id": 23554,
+        "title": "Roger Ebert",
+        "score": 0.0003512221850851949,
+        "tf": 2,
+        "pagerank": 2.244452518953e-05,
+        "pagerank_position": 6590
+      },
+      {
+        "id": 220487,
+        "title": "Medical school",
+        "score": 0.0002905480502821978,
+        "tf": 1,
+        "pagerank": 3.713440272428e-05,
+        "pagerank_position": 3983
+      },
+      {
+        "id": 116261,
+        "title": "Association of American Universities",
+        "score": 0.00019522805611119968,
+        "tf": 1,
+        "pagerank": 2.495173260213e-05,
+        "pagerank_position": 5952
+      },
+      {
+        "id": 56763,
+        "title": "Biomass",
+        "score": 0.00015687543811709014,
+        "tf": 1,
+        "pagerank": 2.004995624968e-05,
+        "pagerank_position": 7316
+      },
+      {
+        "id": 815814,
+        "title": "List of current members of the United States House of Representatives",
+        "score": 0.0001493387181224408,
+        "tf": 3,
+        "pagerank": 6.362234055836e-06,
+        "pagerank_position": 20750
+      },
+      {
+        "id": 305147,
+        "title": "Emblem",
+        "score": 0.00014302992309885528,
+        "tf": 1,
+        "pagerank": 1.828038687858e-05,
+        "pagerank_position": 8043
+      }
+    ],
+    "tfidf_top10": [
+      {
+        "id": 1130021,
+        "title": "Champaign–Urbana metropolitan area",
+        "tf": 6
+      },
+      {
+        "id": 112260,
+        "title": "University of Illinois Urbana-Champaign",
+        "tf": 4
+      },
+      {
+        "id": 772850,
+        "title": "Champaign County",
+        "tf": 3
+      },
+      {
+        "id": 815814,
+        "title": "List of current members of the United States House of Representatives",
+        "tf": 3
+      },
+      {
+        "id": 23554,
+        "title": "Roger Ebert",
+        "tf": 2
+      },
+      {
+        "id": 27982,
+        "title": "Urbana, Illinois",
+        "tf": 2
+      },
+      {
+        "id": 48534,
+        "title": "Champagne",
+        "tf": 2
+      },
+      {
+        "id": 155765,
+        "title": "Champaign, Illinois",
+        "tf": 2
+      },
+      {
+        "id": 404999,
+        "title": "Jeopardy! College Championship",
+        "tf": 2
+      },
+      {
+        "id": 526752,
+        "title": "Bob Richards",
+        "tf": 2
+      }
+    ]
+  }
+}

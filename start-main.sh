@@ -46,6 +46,8 @@ fi
 # Worker both retry until their master answers, so no start-up ordering is
 # needed, and a restarted worker container rejoins the cluster on its own.
 
+set -euo pipefail
+
 NAMENODE_DIR=/opt/hdfs/namenode
 SPARK_MASTER_URL="spark://main:7077"
 CHECKPOINT_DIR=/spark/checkpoints
@@ -64,32 +66,47 @@ hdfs --daemon start datanode
 # The NameNode accepts reads while in safe mode but refuses writes, so wait for
 # it to come out before creating directories or starting Spark.
 echo -n "cs511p2: waiting for the NameNode to leave safe mode "
+ready=false
 for _ in $(seq 1 60); do
     if hdfs dfsadmin -safemode get 2>/dev/null | grep -q 'Safe mode is OFF'; then
         echo " done"
+        ready=true
         break
     fi
     echo -n "."
     sleep 2
 done
+[ "$ready" = true ] || { echo 'NameNode readiness timed out' >&2; exit 1; }
 
 # PageRank checkpoints its ranks here every few iterations (Part 0, Part 1).
 # mkdir -p is idempotent, so a restarted main keeps any existing checkpoints.
 echo -n "cs511p2: creating hdfs://main:9000${CHECKPOINT_DIR} "
+ready=false
 for _ in $(seq 1 30); do
     if hdfs dfs -mkdir -p "${CHECKPOINT_DIR}" 2>/dev/null; then
         echo " done"
+        ready=true
         break
     fi
     echo -n "."
     sleep 2
 done
+[ "$ready" = true ] || { echo 'Checkpoint directory creation timed out' >&2; exit 1; }
 
 echo "cs511p2: starting Spark Master and Worker on main"
 "${SPARK_HOME}/sbin/start-master.sh"
+ready=false
+for _ in $(seq 1 60); do
+    if (exec 3<>/dev/tcp/main/7077) 2>/dev/null; then
+        ready=true
+        break
+    fi
+    sleep 1
+done
+[ "$ready" = true ] || { echo 'Spark master readiness timed out' >&2; exit 1; }
 "${SPARK_HOME}/sbin/start-worker.sh" "${SPARK_MASTER_URL}"
 
 echo "cs511p2: main is up"
-hdfs dfsadmin -report 2>/dev/null | head -n 12
+hdfs dfsadmin -report 2>/dev/null | sed -n '1,12p'
 
 bash
