@@ -56,7 +56,6 @@ def parse_article(line):
     are not integers are dropped. Keep duplicates, self-links and links to
     unknown articles here: build_graph removes them.
     """
-<<<<<<< HEAD
     try:
         article = json.loads(line)
     except (ValueError, RecursionError):
@@ -71,11 +70,6 @@ def parse_article(line):
     if not isinstance(links, list):
         return (article_id, [])
     return (article_id, [target for target in links if is_integer(target)])
-=======
-    # TODO: implement. json.loads raises ValueError on invalid JSON; use
-    # is_integer() for the id and for each link.
-    raise NotImplementedError("parse_article")
->>>>>>> upstream/main
 
 
 def build_graph(lines):
@@ -87,7 +81,6 @@ def build_graph(lines):
     article itself and without ids that are not valid articles of the input
     (broken links). Article ids are unique.
     """
-<<<<<<< HEAD
     articles = lines.map(parse_article).filter(lambda article: article is not None)
 
     # Every valid article id, keyed so the joins below can test membership.
@@ -109,14 +102,6 @@ def build_graph(lines):
     return ids.cogroup(edges) \
         .filter(lambda kv: len(kv[1][0]) > 0) \
         .mapValues(lambda groups: sorted(set(groups[1])))
-=======
-    # TODO: parse the lines and drop invalid ones, then build the edges.
-    # A link to an unknown id can only be detected against the set of all
-    # valid ids: join the candidate edges (keyed by target) with the ids.
-    # Finally attach the kept targets to every article, keeping the articles
-    # that have none (cogroup or leftOuterJoin), and sort/deduplicate them.
-    raise NotImplementedError("build_graph")
->>>>>>> upstream/main
 
 
 # --- PageRank -------------------------------------------------------------------
@@ -127,15 +112,10 @@ def contributions(targets, rank, damping):
     The page splits damping * rank evenly over its targets. A dangling page
     (no targets) sends nothing.
     """
-<<<<<<< HEAD
     if not targets:
         return []
     share = damping * rank / len(targets)
     return [(target, share) for target in targets]
-=======
-    # TODO: implement.
-    raise NotImplementedError("contributions")
->>>>>>> upstream/main
 
 
 def pagerank_step(links, ranks, num_pages, damping, num_partitions, checkpoint=False):
@@ -154,7 +134,6 @@ def pagerank_step(links, ranks, num_pages, damping, num_partitions, checkpoint=F
     mark them for checkpointing; Spark only honours checkpoint() if it is
     called before the first action that computes the RDD.
     """
-<<<<<<< HEAD
     # 1. What every page receives along links. links and ranks share a
     #    partitioner, so this join is narrow; reduceByKey is the iteration's
     #    only shuffle, because contributions are keyed by their target.
@@ -190,18 +169,6 @@ def pagerank_step(links, ranks, num_pages, damping, num_partitions, checkpoint=F
         .sum()
     both.unpersist()
     return new_ranks, delta
-=======
-    # TODO: implement with RDD operations only (no collect of the ranks).
-    # 1. Join `links` with `ranks` and flatMap through contributions(), then
-    #    sum the shares per target with reduceByKey(add, num_partitions).
-    # 2. Give every page its incoming sum (0.0 when it receives nothing):
-    #    pages without in-links must not disappear.
-    # 3. d = 1 - (sum of those values); add d / num_pages to every page.
-    # 4. Keep the partitioner (mapValues), persist, call checkpoint() if
-    #    asked, and only then run actions.
-    # 5. delta = sum over pages of |new - old|.
-    raise NotImplementedError("pagerank_step")
->>>>>>> upstream/main
 
 
 def run_pagerank(links, num_pages, damping=DAMPING, epsilon=EPSILON,
@@ -213,7 +180,6 @@ def run_pagerank(links, num_pages, damping=DAMPING, epsilon=EPSILON,
     bound, and unpersist ranks that are no longer needed.
     Return (ranks, deltas), where deltas[i] is the delta of iteration i + 1.
     """
-<<<<<<< HEAD
     num_partitions = links.getNumPartitions()
     initial = 1.0 / num_pages
     # mapValues keeps the partitioner of links, which every step relies on.
@@ -233,14 +199,6 @@ def run_pagerank(links, num_pages, damping=DAMPING, epsilon=EPSILON,
         if delta <= epsilon:
             break
     return ranks, deltas
-=======
-    # TODO: start from R_0(u) = 1 / num_pages with the partitioner of `links`
-    # (mapValues), call pagerank_step until delta <= epsilon or
-    # max_iterations iterations, pass checkpoint=True every
-    # `checkpoint_every` iterations, and unpersist the previous ranks.
-    # Printing the delta of each iteration helps debugging.
-    raise NotImplementedError("run_pagerank")
->>>>>>> upstream/main
 
 
 # --- Given code -----------------------------------------------------------------
